@@ -153,8 +153,9 @@ function planRow(p,left){const k=p.kind==='inc';
 
 const V={
 home(){
-  if(!S.accounts.length)return `<div class="top"><div><h1>Hisaab</h1><small>Your money, one screen</small></div></div>
-    <div class="card empty"><div style="font-size:44px">👋</div><p><b style="color:var(--tx)">Start with your accounts</b><br>Add each bank account, cash and savings with today's balance. Takes one minute.</p><button class="cta" data-a="account">Add first account</button></div>`;
+  if(!S.accounts.length)return `<div class="top"><div><h1>Hisaab</h1><small>Your money, one screen</small></div><button class="ic" data-a="settings">⚙️</button></div>
+    <div class="card empty"><div style="font-size:44px">👋</div><p><b style="color:var(--tx)">Start with your accounts</b><br>Add each bank account, cash and savings with today's balance. Takes one minute.</p><button class="cta" data-a="account">Add first account</button></div>
+    <div class="card empty" style="margin-top:12px"><p><b style="color:var(--tx)">Already using Hisaab on another device?</b><br>Connect sync and your data comes here.</p><button class="cta" data-a="settings">Connect sync</button></div>`;
   const nx=addM(NOW,1),p=pot(NOW),o=sum(out(NOW)),left=p-o,i=sum(inc(NOW)),nl=pot(nx)-sum(out(nx));
   const next=out(NOW).slice(0,4),rec=S.txns.slice(-5).reverse();
   return `<div class="top"><div><h1>Hisaab</h1><small>${mName(NOW)}<span id="sm">${Y.token&&syncMsg?' · '+syncMsg:''}</span></small></div><button class="ic" data-a="settings">⚙️</button></div>
