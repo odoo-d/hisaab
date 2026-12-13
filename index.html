@@ -24,7 +24,7 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;paddin
 .hero{background:linear-gradient(135deg,#0f766e,#0e9384 55%,#22c1a9);color:#fff;border-radius:24px;padding:22px;box-shadow:0 12px 30px -12px rgba(15,118,110,.6)}
 .hero.neg{background:linear-gradient(135deg,#991b1b,#dc2626 60%,#f97316);box-shadow:0 12px 30px -12px rgba(220,38,38,.6)}
 .hero small{opacity:.85}.hero b{display:block;font-size:38px;letter-spacing:-1px;margin:2px 0 14px}
-.hero div{display:flex;gap:10px}.hero p{flex:1;margin:0;background:rgba(255,255,255,.16);border-radius:14px;padding:10px 12px;font-size:12px}.hero p span{display:block;font-size:16px;font-weight:600}
+.hero div{display:flex;gap:10px}.hero p{flex:1;margin:0;background:rgba(255,255,255,.16);border-radius:14px;padding:10px 12px;font-size:12px}.hero p span{display:block;font-size:16px;font-weight:600}.hero .calc{gap:6px}.hero .calc p{padding:9px 8px;font-size:11px}.hero .calc p span{font-size:13.5px;white-space:nowrap}
 .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:12px}
 .stat{background:var(--card);border-radius:16px;padding:12px;font-size:12px;color:var(--mut);text-align:left}.stat b{display:block;color:var(--tx);font-size:15px;margin-top:2px}
 .card{background:var(--card);border-radius:18px;overflow:hidden}
@@ -160,7 +160,8 @@ home(){
   const next=out(NOW).slice(0,4),rec=S.txns.slice(-5).reverse();
   return `<div class="top"><div><h1>Hisaab</h1><small>${mName(NOW)}<span id="sm">${Y.token&&syncMsg?' · '+syncMsg:''}</span></small></div><button class="ic" data-a="settings">⚙️</button></div>
   <div class="hero ${left<0?'neg':''}"><small>${left<0?'Short for this month\'s plan':'Left after this month\'s plan'}</small><b>${fmt(Math.abs(left))}</b>
-    <div><p>In accounts now<span>${fmt(spendable())}</span></p><p>Still to pay<span>${fmt(o)}</span></p></div>${i?`<small style="display:block;margin-top:10px">Includes ${fmt(i)} income still expected</small>`:''}</div>
+    <div class="calc"><p>In accounts now<span>${fmt(spendable())}</span></p><p>+ Income to come<span>${fmt(i)}</span></p><p>− Still to pay<span>${fmt(o)}</span></p></div>
+    <small style="display:block;margin-top:10px">Accounts + income to come − still to pay. Savings and money people owe you are not counted.</small></div>
   <div class="grid"><button class="stat" data-a="go" data-t="accounts">Savings<b>${fmt(savings())}</b></button>
     <button class="stat" data-a="go" data-t="people">To receive<b class="grn">${fmt(dueSum('in'))}</b></button>
     <button class="stat" data-a="go" data-t="people">To pay<b class="red">${fmt(dueSum('out'))}</b></button></div>
