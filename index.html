@@ -85,8 +85,39 @@ const conv=(a,from,to=S.base)=>a*S.rates[from]/S.rates[to];
 const fmt=(n,c=S.base)=>c+' '+(Math.abs(n)<.005?0:n).toLocaleString('en',{maximumFractionDigits:c==='PKR'?0:2});
 const acc=id=>S.accounts.find(a=>a.id===id);
 const sum=a=>a.reduce((s,p)=>s+conv(p.amt,p.cur),0);
-const persist=()=>localStorage.setItem(KEY,JSON.stringify(S));
 planM=NOW;
+
+/* ---------- cloud sync: the whole state is one file in a private GitHub repo ---------- */
+const API='https://api.github.com/repos/odoo-d/hisaab-data/';
+let Y=JSON.parse(localStorage.getItem('hisaab_sync')||'{}'),lastJ=JSON.stringify(S),busy=0,pushT,syncMsg='';
+const saveY=()=>localStorage.setItem('hisaab_sync',JSON.stringify(Y));
+const setMsg=m=>{syncMsg=m;const el=$('#sm');if(el)el.textContent=' · '+m};
+const b64e=s=>{const b=new TextEncoder().encode(s);let o='';for(let i=0;i<b.length;i+=8192)o+=String.fromCharCode(...b.subarray(i,i+8192));return btoa(o)};
+const b64d=s=>new TextDecoder().decode(Uint8Array.from(atob(s.replace(/\s/g,'')),c=>c.charCodeAt(0)));
+const gh=(path,opt={})=>fetch(API+path,{...opt,cache:'no-store',headers:{Authorization:'Bearer '+Y.token,Accept:'application/vnd.github+json'}}).then(r=>r.ok?r.json():Promise.reject(r.status));
+function persist(){const j=JSON.stringify(S);if(j===lastJ)return;lastJ=j;localStorage.setItem(KEY,j);
+  if(Y.token){Y.dirty=1;saveY();clearTimeout(pushT);pushT=setTimeout(sync,1500)}}
+/* pull if the cloud moved since we last saw it, then push if this device has changes */
+async function sync(){
+  if(!Y.token||busy)return;
+  if(!$('#sh').hidden){clearTimeout(pushT);pushT=setTimeout(sync,3000);return}   // never swap data under an open form
+  busy=1;setMsg('Syncing…');let res='ok';
+  try{const m=await gh('contents/data.json');
+    if(m.sha!==Y.sha){
+      const R=JSON.parse(b64d(m.content||(await gh('git/blobs/'+m.sha)).content)||'{}');
+      const rEmpty=!(R.accounts&&R.accounts.length),lEmpty=!S.accounts.length;
+      const cloud=rEmpty?false:(lEmpty||(Y.sha&&!Y.dirty))?true:
+        !confirm('This device and the cloud both have different data.\n\nOK = keep THIS device and overwrite the cloud\nCancel = use the cloud data here');
+      if(cloud){S=Object.assign(JSON.parse(JSON.stringify(DEF)),R);lastJ=JSON.stringify(S);localStorage.setItem(KEY,lastJ);Y.dirty=0}else Y.dirty=1;
+      Y.sha=m.sha;saveY();if(cloud)render()}
+    if(Y.dirty){const j=lastJ,r=await gh('contents/data.json',{method:'PUT',body:JSON.stringify({message:'sync',content:b64e(j),sha:Y.sha})});
+      Y.sha=r.content.sha;if(lastJ===j)Y.dirty=0;saveY()}
+    setMsg('Synced');if(Y.dirty){clearTimeout(pushT);pushT=setTimeout(sync,1500)}
+  }catch(e){
+    if(e===401||e===403||e===404){res='auth';setMsg('Sync key not working')}
+    else if(e===409||e===422){clearTimeout(pushT);pushT=setTimeout(sync,2000);setMsg('Syncing…')}   // someone else wrote first: pull again
+    else{res='net';setMsg('Offline, will sync later')}}
+  busy=0;return res}
 
 /* ---------- money logic ---------- */
 function apply(t,sign){const a=acc(t.acc),b=acc(t.to);
@@ -126,7 +157,7 @@ home(){
     <div class="card empty"><div style="font-size:44px">👋</div><p><b style="color:var(--tx)">Start with your accounts</b><br>Add each bank account, cash and savings with today's balance. Takes one minute.</p><button class="cta" data-a="account">Add first account</button></div>`;
   const nx=addM(NOW,1),p=pot(NOW),o=sum(out(NOW)),left=p-o,i=sum(inc(NOW)),nl=pot(nx)-sum(out(nx));
   const next=out(NOW).slice(0,4),rec=S.txns.slice(-5).reverse();
-  return `<div class="top"><div><h1>Hisaab</h1><small>${mName(NOW)}</small></div><button class="ic" data-a="settings">⚙️</button></div>
+  return `<div class="top"><div><h1>Hisaab</h1><small>${mName(NOW)}<span id="sm">${Y.token&&syncMsg?' · '+syncMsg:''}</span></small></div><button class="ic" data-a="settings">⚙️</button></div>
   <div class="hero ${left<0?'neg':''}"><small>${left<0?'Short for this month\'s plan':'Left after this month\'s plan'}</small><b>${fmt(Math.abs(left))}</b>
     <div><p>In accounts now<span>${fmt(spendable())}</span></p><p>Still to pay<span>${fmt(o)}</span></p></div>${i?`<small style="display:block;margin-top:10px">Includes ${fmt(i)} income still expected</small>`:''}</div>
   <div class="grid"><button class="stat" data-a="go" data-t="accounts">Savings<b>${fmt(savings())}</b></button>
@@ -257,8 +288,13 @@ del(d){if(!confirm('Delete this?'))return;S[d.k]=S[d.k].filter(x=>x.id!==d.id);c
 settings(){sheet('Settings',`${fld('Show totals in',chips('base',CURS.map(c=>[c,c]),S.base))}
   ${CURS.filter(c=>c!=='PKR').map(c=>fld(`1 ${c} = how many PKR`,num('r_'+c,S.rates[c]))).join('')}
   <label class="f">Backup</label><div class="btns" style="margin-top:0"><button type="button" data-a="exp">Export backup</button><button type="button" data-a="imp">Restore backup</button></div>
-  <p class="hint">Your data lives only on this device. Export a backup now and then, and keep the file somewhere safe.</p>`,
+  <label class="f">Cloud sync (phone + Mac)</label>${Y.token?`<div class="btns" style="margin-top:0"><button type="button" data-a="syncNow">Sync now</button><button type="button" data-a="syncOff">Turn off</button></div><p class="hint">On. ${esc(syncMsg)}</p>`
+  :`<input type="text" name="tok" placeholder="Paste sync key" autocomplete="off" autocapitalize="off"><div class="btns" style="margin-top:8px"><button type="button" data-a="syncOn">Connect</button></div><p class="hint">Without sync, your data lives only on this device.</p>`}`,
   f=>{S.base=f.base;CURS.forEach(c=>{if(+f['r_'+c]>0)S.rates[c]=+f['r_'+c]})})},
+async syncOn(){const t=$('#sh [name=tok]').value.trim();if(!t)return;Y={token:t};saveY();close();
+  const r=await sync();if(r==='auth'){Y={};saveY();alert('That sync key did not work. Check you copied all of it.')}else if(r==='net')alert('No internet right now. Sync will start when you are online.');render()},
+syncOff(){if(confirm('Turn off sync on this device? Your data stays here and in the cloud.')){Y={};saveY();close();render()}},
+syncNow(){close();sync()},
 exp(){const file=new File([JSON.stringify(S)],`hisaab-backup-${today()}.json`,{type:'application/json'});
   if(navigator.canShare&&navigator.canShare({files:[file]}))return navigator.share({files:[file]}).catch(()=>{});
   const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=file.name;a.click()},
@@ -272,7 +308,8 @@ document.addEventListener('click',e=>{const el=e.target.closest('[data-a]');if(e
   else if(e.target.id==='sh')close()});
 document.addEventListener('submit',e=>{e.preventDefault();const f=Object.fromEntries(new FormData(e.target));if(onOk(f)!==false){close();render()}});
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js');
-render();
+render();sync();
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync()});addEventListener('online',sync);
 </script>
 </body>
 </html>
